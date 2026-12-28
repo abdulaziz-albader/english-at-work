@@ -105,9 +105,9 @@ show(cur);
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 if(SR){let r=null;const done=()=>{if(active){active.textContent='🎤 تكلّم';active=null}r=null};
  dict={start(){r=new SR();r.lang='en-US';r.continuous=true;r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal&&active)active.box.value=(active.box.value+' '+e.results[i][0].transcript).trim()};r.onend=done;r.onerror=()=>alertLine('لم يعمل التعرّف على الكلام، استخدم مايك لوحة المفاتيح');try{r.start()}catch(e){done();return Promise.reject(e)}return Promise.resolve()},stop(){r&&r.stop()}}}
-const coach="Be my English speaking coach. I work in IT and my level is B1. Ask one question at a time about work, and correct my biggest mistake after each answer. After 10 minutes, give me a score out of 10 and three things to improve.";
+let coachExtra="";const coach="Be my English speaking coach. I work in IT and my level is B1. Ask one question at a time about work, and correct my biggest mistake after each answer. After 10 minutes, give me a score out of 10 and three things to improve.";
 function copy(t){navigator.clipboard.writeText(t).then(()=>alertLine('تم النسخ'),()=>alertLine('انسخ النص يدوياً'))}
-views['نقاش']=()=>main.append(card(el('h2',{textContent:'نقاش صوتي'}),mut('انسخ النص، ثم افتح تطبيق Claude وابدأ الوضع الصوتي.'),en(coach),row(btn('نسخ',()=>copy(coach),'go'),el('a',{href:'https://claude.ai',target:'_blank',rel:'noopener',textContent:'افتح Claude'}))));
+views['نقاش']=()=>main.append(card(el('h2',{textContent:'نقاش صوتي'}),mut('انسخ النص، ثم افتح تطبيق Claude وابدأ الوضع الصوتي.'),en(coach+coachExtra),row(btn('نسخ',()=>copy(coach+coachExtra),'go'),el('a',{href:'https://claude.ai',target:'_blank',rel:'noopener',textContent:'افتح Claude'}))));
 for(const [name,title] of [['جمل','اطلب جملاً لأي موقف'],['أخبار','خبر IT جديد']]){const base=views[name];views[name]=()=>{base();[...main.children].filter(c=>c.querySelector('h2')?.textContent===title).forEach(c=>c.remove())}}
 const speaking=views.Speaking;views.Speaking=()=>{speaking();[...main.querySelectorAll('button')].filter(b=>b.textContent==='صحّح لي').forEach(b=>b.remove())};
 function idb(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('eaw',1);o.onupgradeneeded=()=>o.result.createObjectStore('rec',{keyPath:'id'});o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('rec',mode),q=fn(t.objectStore('rec'));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)}})}
@@ -139,6 +139,27 @@ views['تقدمي']=()=>{const q='Describe your job and one problem you solved t
    r.onstop=async()=>{clearInterval(watch);s.getTracks().forEach(x=>x.stop());rec=null;b.textContent='⏺ ابدأ التسجيل';try{await idb('readwrite',o=>o.put({id:t0,date:today(),sec:Math.round((Date.now()-t0)/1000),blob:new Blob(parts,{type:r.mimeType})}));await draw();sync()}catch(e){note.textContent='تعذّر حفظ التسجيل'}};
    r.start();b.textContent='⏹ إيقاف'}catch(e){note.textContent='اسمح للمايك من إعدادات المتصفح ثم حاول'}},'go');
  main.append(card(el('h2',{textContent:'اختبار أسبوعي'}),mut('نفس السؤال كل أسبوع، دقيقة واحدة وبدون تحضير. ثم قارن مع أول تسجيل.'),en(q,'big'),row(b),note),drivePanel(),list,card(mut('التسجيلات محفوظة في هذا المتصفح، وتُرفع نسخة إلى Drive بعد الربط.')));redraw=draw;draw()};
+// mistakes with spaced repetition, daily log, report
+const dayStr=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA');
+const baseSave=save;save=function(){state.log=state.log||{};if(state.day)state.log[state.day]=[...state.done];baseSave()};
+function addMistake(q,a){state.mistakes=state.mistakes||[];const old=state.mistakes.find(m=>m.a.toLowerCase()===a.toLowerCase());if(old){old.lvl=0;old.due=today();old.count++}else state.mistakes.push({q,a,lvl:0,due:today(),count:1});save()}
+main.addEventListener('click',e=>{if(e.target.textContent!=='قارن')return;const c=e.target.closest('.card');if(!c.querySelector('textarea').value.trim()||!c.querySelector('mark'))return;const t=c.querySelector('.en.big').textContent,s=shadow.find(x=>x[0]===t);addMistake(s?s[1]:t,t);alertLine('انحفظت في أخطائي')});
+coachExtra=" At the end, list my mistakes, one per line, exactly as: what I said => correct sentence";
+views['أخطائي']=()=>{state.mistakes=state.mistakes||[];const due=state.mistakes.filter(m=>m.due<=today());
+ const c=card(el('h2',{textContent:`مراجعة اليوم (${due.length})`}));const m=due[0];
+ if(!m)c.append(mut(state.mistakes.length?'خلصت مراجعة اليوم 👏':'لا توجد أخطاء محفوظة بعد.'));else{const ans=el('div',{hidden:true},en(m.a,'big'),row(btn('🔊',()=>say(m.a,.9)),btn('✅ عرفتها',()=>{m.lvl++;m.due=dayStr([1,3,7,14,30][Math.min(m.lvl-1,4)]);save();show('أخطائي')},'go'),btn('❌ ما عرفتها',()=>{m.lvl=0;m.count++;m.due=dayStr(0);state.mistakes.push(...state.mistakes.splice(state.mistakes.indexOf(m),1));save();show('أخطائي')})));
+  c.append(mut('قل الجملة الصحيحة بالإنجليزي بصوت عالٍ، ثم اكشف الإجابة.'),el('div',{className:'big',textContent:m.q,dir:'auto'}),row(btn('اكشف الإجابة',()=>ans.hidden=false)),ans)}
+ const box=el('textarea',{rows:4,placeholder:'I am agree => I agree'});
+ const addc=card(el('h2',{textContent:'أضف أخطاء'}),mut('خطأ في كل سطر: ما قلته => الصحيح. الصق هنا قائمة أخطائك من المحادثة الصوتية.'),box,row(btn('أضف',()=>{let n=0;box.value.split('\n').forEach(l=>{const p=l.split('=>');if(p.length===2&&p[0].trim()&&p[1].trim()){addMistake(p[0].replace(/^[\s\-*\d.)]+/,'').trim(),p[1].trim());n++}});if(n)show('أخطائي');alertLine(n?'انضافت '+n:'استخدم الصيغة: الخطأ => الصحيح')},'go')));
+ const all=card(el('h2',{textContent:`كل الأخطاء (${state.mistakes.length})`}));state.mistakes.slice().sort((a,b)=>b.count-a.count).forEach(x=>all.append(en(x.a),mut(`تكررت ${x.count} · ${x.lvl>=4?'متقنة':'المراجعة '+x.due}`),row(btn('حذف',()=>{state.mistakes=state.mistakes.filter(y=>y!==x);save();show('أخطائي')}))));
+ main.append(c,addc,all)};
+const progress=views['تقدمي'];views['تقدمي']=()=>{progress();const log=state.log||{},c=card(el('h2',{textContent:'سجلي اليومي'}));
+ const days=(from,to)=>{let n=0;for(let i=from;i<to;i++)if(log[dayStr(-i)]?.length)n++;return n};
+ c.append(el('div',{textContent:`آخر 7 أيام: ${days(0,7)} أيام تدريب · الأسبوع السابق: ${days(7,14)}`}));
+ for(let i=0;i<30;i++){const d=dayStr(-i);if(log[d]?.length)c.append(mut(d+' · '+log[d].join('، ')))}
+ c.append(row(btn('انسخ تقريري',async()=>{let recs=[];try{recs=await idb('readonly',s=>s.getAll())}catch(e){}const w=recs.filter(r=>r.date>dayStr(-7));const worst=(state.mistakes||[]).slice().sort((a,b)=>b.count-a.count).slice(0,10);
+  copy(`My English practice report (${today()})\nDays practised, last 7: ${days(0,7)} (previous week: ${days(7,14)})\nRecordings, last 7 days: ${w.length}, ${w.reduce((s,r)=>s+r.sec,0)} seconds\nSelf-rated fluency: ${w.filter(r=>r.rate).map(r=>r.rate).join(', ')||'none'}\nMost repeated mistakes:\n${worst.map(m=>`- ${m.q} => ${m.a} (x${m.count})`).join('\n')||'none'}\nتكلم معي بالعربي: وش تقدمت فيه ووش أركز عليه؟`)},'go')));main.prepend(c)};
+$('#nav').append(btn('أخطائي',()=>show('أخطائي')));
 show(cur);
 </script>
 </body></html>
