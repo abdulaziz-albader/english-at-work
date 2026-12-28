@@ -160,6 +160,46 @@ const progress=views['تقدمي'];views['تقدمي']=()=>{progress();const log
  c.append(row(btn('انسخ تقريري',async()=>{let recs=[];try{recs=await idb('readonly',s=>s.getAll())}catch(e){}const w=recs.filter(r=>r.date>dayStr(-7));const worst=(state.mistakes||[]).slice().sort((a,b)=>b.count-a.count).slice(0,10);
   copy(`My English practice report (${today()})\nDays practised, last 7: ${days(0,7)} (previous week: ${days(7,14)})\nRecordings, last 7 days: ${w.length}, ${w.reduce((s,r)=>s+r.sec,0)} seconds\nSelf-rated fluency: ${w.filter(r=>r.rate).map(r=>r.rate).join(', ')||'none'}\nMost repeated mistakes:\n${worst.map(m=>`- ${m.q} => ${m.a} (x${m.count})`).join('\n')||'none'}\nتكلم معي بالعربي: وش تقدمت فيه ووش أركز عليه؟`)},'go')));main.prepend(c)};
 $('#nav').append(btn('أخطائي',()=>show('أخطائي')));
+// word mind maps: one family (5 words) a day
+const fams=`able|يقدر|ability:قدرة,enable:يُفعّل,disable:يُعطّل,unable:غير قادر,available:متاح
+access|وصول|accessible:يمكن الوصول إليه,inaccessible:لا يمكن الوصول إليه,accessibility:سهولة الوصول,access control:التحكم بالصلاحيات,grant access:يمنح صلاحية
+connect|يربط|connection:اتصال,disconnect:يفصل,reconnect:يعيد الاتصال,connected:متصل,connectivity:قابلية الاتصال
+secure|آمن|security:الأمن,insecure:غير آمن,securely:بشكل آمن,secure a server:يؤمّن السيرفر,security patch:تحديث أمني
+update|يحدّث|updated:محدَّث,outdated:قديم,up to date:مواكب لآخر تحديث,upgrade:يرقّي,downgrade:يرجع لإصدار أقدم
+solve|يحل|solution:حل,resolve:يعالج المشكلة,unresolved:لم تُحل,resolution:المعالجة,troubleshoot:يشخّص العطل
+install|يثبّت|installation:التثبيت,uninstall:يزيل البرنامج,reinstall:يعيد التثبيت,installer:ملف التثبيت,set up:يُعدّ ويجهّز
+perform|يؤدي|performance:الأداء,improve:يحسّن,slow down:يبطئ,speed up:يسرّع,bottleneck:عنق الزجاجة
+plan|يخطط|planning:التخطيط,schedule:جدول,deadline:موعد نهائي,postpone:يؤجل,ahead of schedule:قبل الموعد
+report|يبلّغ|report an issue:يبلّغ عن مشكلة,follow up:يتابع,escalate:يصعّد,feedback:ملاحظات,summary:ملخص
+back|خلف|backup:نسخة احتياطية,restore:يستعيد,roll back:يتراجع عن تحديث,feedback loop:حلقة الملاحظات,get back to:يرد على
+log|سجل|log in:يسجل الدخول,log out:يسجل الخروج,logs:سجلات النظام,login:بيانات الدخول,logging:تسجيل الأحداث`.split('\n').map(l=>{const [root,ar,w]=l.split('|');return{root,ar,words:w.split(',').map(x=>x.split(':'))}});
+let famView=null;
+views['كلماتي']=()=>{const W=state.words=state.words||{next:0,done:''};const doneToday=W.done===today();const todayIdx=doneToday?W.next-1:W.next;
+ const idx=famView??Math.min(todayIdx,fams.length-1),f=fams[idx%fams.length];
+ const map=el('div',{className:'map'},el('div',{className:'root'},el('b',{textContent:f.root,dir:'ltr'}),el('span',{textContent:f.ar})));
+ const tree=el('div',{className:'tree'});f.words.forEach(([w,a])=>{const mean=el('span',{className:'mean',textContent:a});tree.append(el('button',{className:'leaf',onclick(){mean.classList.remove('blur');say(w,.85)}},el('b',{textContent:w,dir:'ltr'}),mean))});map.append(tree);
+ const c=card(el('h2',{textContent:`خريطة ${idx+1} من ${fams.length}`}),mut('اضغط الكلمة لتسمعها. ثم اضغط «اختبرني» وتذكر المعنى قبل ما تكشفه.'),map,
+  row(btn('اختبرني',()=>tree.querySelectorAll('.mean').forEach(m=>m.classList.add('blur'))),btn('ما حفظتها ← أخطائي',()=>{f.words.forEach(([w,a])=>{if(confirmSet.has(w))addMistake(a,w)});alertLine(confirmSet.size?'انضافت للمراجعة':'علّم الكلمات أولاً');confirmSet.clear();tree.querySelectorAll('.leaf').forEach(x=>x.classList.remove('sel'))})));
+ const confirmSet=new Set();tree.querySelectorAll('.leaf').forEach((b,i)=>{const s=el('span',{className:'pick',textContent:'✗',title:'ما حفظتها',onclick(e){e.stopPropagation();const w=f.words[i][0];confirmSet.has(w)?confirmSet.delete(w):confirmSet.add(w);b.classList.toggle('sel')}});b.append(s)});
+ if(!doneToday&&idx===W.next&&idx<fams.length)c.append(row(btn('✅ خلصت كلمات اليوم',()=>{W.next++;W.done=today();famView=idx;save();show('كلماتي')},'go')));
+ else if(doneToday&&idx===W.next-1)c.append(mut('خلصت كلمات اليوم. خريطة جديدة بكرة.'));
+ const old=card(el('h2',{textContent:'خرائطي السابقة'}));const r=el('div',{className:'row'});for(let i=0;i<=Math.min(todayIdx,fams.length-1);i++)r.append(btn(fams[i].root,()=>{famView=i;show('كلماتي')},i===idx?'on':''));old.append(r);main.append(c,old)};
+// compact phone layout: small header, bottom tab bar
+document.head.append(el('style',{textContent:`header{padding:8px 14px calc(4px);display:flex;gap:8px;align-items:center;justify-content:space-between}header h1{font-size:17px;white-space:nowrap}header .mut{font-size:0}header select{font-size:13px;padding:4px 8px}
+html,body{overflow-x:hidden}main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}.en,.card{overflow-wrap:anywhere}
+nav{position:fixed;top:auto;bottom:0;left:0;right:0;max-width:640px;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);overflow:visible;z-index:5}
+nav button{border:0;background:none;padding:4px 0;font-size:12px;display:flex;flex-direction:column;align-items:center;line-height:1.5}nav button i{font-style:normal;font-size:19px}
+#more{position:fixed;bottom:calc(70px + env(safe-area-inset-bottom));left:8px;right:8px;max-width:624px;margin:auto;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;z-index:6}#more[hidden]{display:none}
+.map{text-align:center}.root{display:inline-flex;flex-direction:column;background:var(--acc);color:var(--on);border-radius:50px;padding:10px 28px;margin:10px 0}.root b{font-size:22px}
+.tree{direction:ltr;margin-left:14px;border-left:2px solid var(--acc);text-align:left}.leaf{position:relative;display:flex;align-items:center;gap:8px;width:calc(100% - 20px);margin:10px 0 0 20px;min-height:52px}.leaf::before{content:'';position:absolute;left:-21px;top:50%;width:20px;border-top:2px solid var(--acc)}
+.leaf b{flex:1;text-align:left}.mean{direction:rtl}.mean.blur{filter:blur(6px)}.pick{color:var(--mut);padding:4px 8px}.leaf.sel{border-color:#dc2626}.leaf.sel .pick{color:#dc2626;font-weight:700}`}));
+document.head.append(el('meta',{name:'apple-mobile-web-app-title',content:'English'}));
+document.querySelector('meta[name=viewport]').content+=',viewport-fit=cover';
+(()=>{const nav=$('#nav'),icons={اليوم:'🏠',كلماتي:'🧠',نقاش:'💬',أخطائي:'🔁',Shadowing:'🎧',جمل:'✍️',أخبار:'📰',Speaking:'🎤',تقدمي:'📈'},main4=['اليوم','كلماتي','نقاش','أخطائي'];
+ const more=el('div',{id:'more',hidden:true});const mk=(n,label)=>{const b=el('button',{onclick(){more.hidden=true;show(n)}},el('i',{textContent:icons[n]}),label||n);b.dataset.v=n;return b};
+ const moreBtn=el('button',{onclick(){more.hidden=!more.hidden}},el('i',{textContent:'☰'}),'المزيد');
+ nav.replaceChildren(...main4.map(n=>mk(n)),moreBtn);more.append(...['Shadowing','جمل','أخبار','Speaking','تقدمي'].map(n=>mk(n)));document.body.append(more);
+ const baseShow=show;show=function(n){more.hidden=true;baseShow(n);let found=false;nav.querySelectorAll('[data-v]').forEach(b=>{const on=b.dataset.v===n;found=found||on;b.className=on?'on':''});moreBtn.className=found?'':'on'}})();
 show(cur);
 </script>
 </body></html>
