@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>English at Work</title>
+<meta name="claude:search" content="Daily English practice app for IT and office work, with Arabic interface. Shadowing, work phrases, short tech news reading, speaking prompts and a conversation partner.">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#16201d;--mut:#5d6b66;--line:#dde3e0;--acc:#0f766e;--on:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101615;--card:#19211f;--ink:#e8eeec;--mut:#9aaaa5;--line:#2b3734;--acc:#2dd4bf;--on:#06201d;color-scheme:dark}}
+:root[data-theme=light]{--bg:#f4f6f5;--card:#fff;--ink:#16201d;--mut:#5d6b66;--line:#dde3e0;--acc:#0f766e;--on:#fff;color-scheme:light}
+:root[data-theme=dark]{--bg:#101615;--card:#19211f;--ink:#e8eeec;--mut:#9aaaa5;--line:#2b3734;--acc:#2dd4bf;--on:#06201d;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main,header{max-width:640px;margin:auto;padding:12px 14px}h1{font-size:20px;margin:0}h2{font-size:17px;margin:4px 0 10px}
+nav{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;background:var(--bg);padding:8px 14px;max-width:640px;margin:auto}
+button,select{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer}
+nav button{white-space:nowrap}button.on,button.go{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.en{direction:ltr;text-align:left;unicode-bidi:isolate;white-space:pre-wrap}.big{font-size:20px}.mut{color:var(--mut);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}textarea{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);direction:ltr}
+label.task{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}mark{background:none;color:#dc2626;text-decoration:underline}a{color:var(--acc)}
+</style></head><body>
+<header><h1 class="en">English at Work</h1><div class="mut">تدريب يومي للعمل ومجال الـ IT · <select id="level"><option value="A2">مبتدئ A2</option><option value="B1" selected>متوسط B1</option><option value="B2">فوق المتوسط B2</option><option value="C1">متقدم C1</option></select></div></header>
+<nav id="nav"></nav><main id="main"></main>
+<script>
+const $=s=>document.querySelector(s),main=$('#main');
+function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});e.append(...kids.filter(k=>k!=null));return e}
+const card=(...k)=>el('div',{className:'card'},...k),row=(...k)=>el('div',{className:'row'},...k),btn=(t,f,c)=>el('button',{textContent:t,onclick:f,className:c||''}),en=(t,c)=>el('div',{className:'en '+(c||''),textContent:t,dir:'ltr'}),mut=t=>el('div',{className:'mut',textContent:t});
+let tts=null,dict=null,sample=null,doc=null,state={day:'',done:[],streak:0,last:'',saved:[],level:'B1'};
+const today=()=>new Date().toLocaleDateString('en-CA');
+try{Object.assign(state,JSON.parse(localStorage.eaw||'{}'))}catch(e){}
+let chain=Promise.resolve();
+function save(){try{localStorage.eaw=JSON.stringify(state)}catch(e){}if(doc){const s=JSON.parse(JSON.stringify(state));chain=chain.then(()=>doc.set(s)).catch(()=>{})}}
+function roll(){if(state.day!==today()){state.day=today();state.done=[];save()}}
+function enVoices(){return window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang)):[]}
+function device(t,rate){if(!window.speechSynthesis)return alertLine('الصوت غير متاح هنا');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t),v=enVoices(),p=v.find(x=>x.name===state.voice)||v.find(x=>/premium|enhanced|natural|samantha|google us/i.test(x.name))||v.find(x=>/en.US/i.test(x.lang))||v[0];if(p)u.voice=p;u.lang=p?p.lang:'en-US';u.rate=rate||1;speechSynthesis.speak(u)}
+function say(t,rate){if(tts&&!state.voice)tts.speak(t.slice(0,2000),{voice:'glassy',rate:rate||1,language:'en'}).catch(e=>{if(!['viewer_stopped','superseded','cancelled'].includes(e&&e.code))device(t,rate)});else device(t,rate)}
+function voicePicker(){const s=el('select',{},el('option',{value:'',textContent:'صوت Claude (الافتراضي)'}),...enVoices().map(v=>el('option',{value:v.name,textContent:v.name+' · '+v.lang})));s.value=state.voice||'';s.onchange=()=>{state.voice=s.value;save();say('This is how I sound. Can you hear me clearly?',.9)};return card(mut('الصوت غير واضح؟ اختر صوتاً آخر:'),s)}
+function recorder(){const wrap=el('div'),player=el('audio',{controls:true,hidden:true}),note=mut('');player.style.width='100%';let rec=null;
+ const play=blob=>{if(player.src)URL.revokeObjectURL(player.src);player.src=URL.createObjectURL(blob);player.hidden=false;note.textContent='اسمع صوتك وقارنه بالأصلي.'};
+ const file=el('input',{type:'file',accept:'audio/*',onchange(){if(file.files[0])play(file.files[0])}}),alt=el('div',{hidden:true},mut('التسجيل المباشر ممنوع هنا. سجّل بمسجّل الصوت في جوالك ثم ارفع الملف، أو افتح التطبيق من المتصفح.'),file);
+ const b=btn('⏺ سجّل صوتك',async()=>{if(rec){rec.stop();return}try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];rec=new MediaRecorder(s);rec.ondataavailable=e=>parts.push(e.data);const r=rec;rec.onstop=()=>{s.getTracks().forEach(x=>x.stop());rec=null;b.textContent='⏺ سجّل صوتك';play(new Blob(parts,{type:r.mimeType}))};rec.start();b.textContent='⏹ أوقف التسجيل';const watch=setInterval(()=>{if(!rec)return clearInterval(watch);if(!b.isConnected)rec.stop()},500)}catch(e){alt.hidden=false}});
+ wrap.append(row(b),player,note,alt);return wrap}
+function alertLine(t){const m=mut(t);main.prepend(m);setTimeout(()=>m.remove(),3500)}
+let active=null;
+function mic(box){if(!dict)return mut('المايك غير متاح في هذا العرض. تكلّم بصوت عالٍ، أو استخدم مايك لوحة المفاتيح داخل المربع.');
+ const b=btn('🎤 تكلّم',()=>{if(active===b){dict.stop();return}active=b;b.textContent='⏹ إيقاف';dict.start().catch(()=>{active=null;b.textContent='🎤 تكلّم';alertLine('لم يعمل المايك، اكتب بدلاً من ذلك')})});b.box=box;return b}
+async function ask(input,out,opts){if(!sample){out.textContent='ميزة Claude غير متاحة في هذا العرض.';return null}out.textContent='…';
+ try{return await sample(input,Object.assign({onText:({text})=>out.textContent=text},opts))}catch(e){out.textContent=e.code==='rate_limited'?'وصلت للحد مؤقتاً، حاول بعد قليل.':'تعذّر الرد، حاول مرة ثانية.';return null}}
+
+const shadow=[
+["Good morning, everyone. Let's get started with our stand-up.","صباح الخير، لنبدأ اجتماع المتابعة اليومي."],
+["Yesterday I finished the login page, and today I'm working on the API.","أنهيت أمس صفحة الدخول، واليوم أعمل على الـ API."],
+["I'm blocked because I don't have access to the server.","أنا متوقف لأنه ليس لدي صلاحية على السيرفر."],
+["Could you walk me through the issue you're seeing?","هل تشرح لي المشكلة التي تظهر لك خطوة بخطوة؟"],
+["We rolled back the update, and everything is back to normal.","تراجعنا عن التحديث وعاد كل شيء طبيعياً."],
+["I'll look into it and get back to you by end of day.","سأتحقق وأرد عليك قبل نهاية الدوام."],
+["Just to make sure we're on the same page, the deadline is Thursday.","للتأكد أننا متفقون: الموعد النهائي الخميس."],
+["Let's take this offline and set up a quick call.","لنناقشها خارج الاجتماع ونرتب مكالمة سريعة."]];
+const phrases={"الاجتماعات":[["Can I add something here?","هل أضيف شيئاً هنا؟"],["Sorry, could you repeat that?","عذراً، هل تعيد ما قلت؟"],["What are the next steps?","ما الخطوات القادمة؟"],["I see your point, but I have a concern.","أفهم وجهة نظرك، لكن عندي ملاحظة."]],
+"الدعم الفني":[["Have you tried restarting your device?","هل جربت إعادة تشغيل الجهاز؟"],["Can you share a screenshot of the error?","هل ترسل صورة للخطأ؟"],["I've escalated your ticket to the network team.","صعّدت طلبك إلى فريق الشبكات."],["The issue should be resolved now. Can you confirm?","المفروض أن المشكلة انحلت، هل تؤكد؟"]],
+"الإيميل":[["I'm writing to follow up on my previous email.","أكتب لمتابعة رسالتي السابقة."],["Please find the report attached.","تجد التقرير مرفقاً."],["Let me know if you have any questions.","أخبرني إن كان لديك أي سؤال."]]};
+const news=[
+["Tech giants call for urgent cryptography action","3 Dec 2026","Several large technology companies, including Microsoft, Google and Apple, released a joint statement. They asked the industry to act quickly to strengthen encryption and protect online services. For IT teams, this means checking which systems use older encryption and planning upgrades.","Which systems in your company would you check first?","https://www.tweaktown.com/news/archive/2026/12/index.html"],
+["Fake download links on a hardware maker's site","7 Dec 2026","Attackers hacked the official website of G.SKILL, a computer memory company. They changed download links so users received a backdoor instead of the real software. A backdoor lets attackers access a computer secretly. Even official websites can be dangerous, so teams should verify files before installing them.","How does your team verify software before installing it?","https://www.tweaktown.com/news/archive/2026/12/index.html"],
+["Intel finds another processor instability bug","6 Dec 2026","Intel discovered a new problem affecting its Raptor Lake processors. It appears to come from a design flaw in Hyper-Threading, a feature that lets one core handle two tasks. Companies with these computers should watch for updates and record any unexpected crashes.","How would you explain this problem to a non-technical manager?","https://www.tweaktown.com/news/archive/2026/12/index.html"]];
+const prompts=["Give your stand-up update: yesterday, today, and any blockers.","Explain to a non-technical user why they need two-factor authentication.","Tell your manager that a project will be two days late. Offer a solution.","Introduce yourself and your job in one minute.","Describe a technical problem you solved recently.","Do you think AI will change your job? Why?"];
+const scen={"مقابلة عمل IT":"You are an interviewer for an IT job.","اجتماع stand-up":"You are a team lead running a stand-up.","مستخدم عنده مشكلة":"You are a non-technical employee with a computer problem; the learner is IT support.","دردشة حرة عن التقنية":"Chat about technology and work."};
+
+const views={
+اليوم(){roll();const tasks=[["Shadowing","Shadowing",7],["جمل","جمل العمل",5],["أخبار","قراءة خبر",7],["Speaking","Speaking",5],["نقاش","نقاش مع Claude",6]];
+ const c=card(el('h2',{textContent:'جلسة اليوم: 30 دقيقة'}),mut('🔥 أيام متتالية: '+((state.last===today()||state.last===new Date(Date.now()-864e5).toLocaleDateString('en-CA'))?state.streak:0)));
+ tasks.forEach(([tab,name,m])=>{const x=el('input',{type:'checkbox',checked:state.done.includes(tab),onchange(){state.done=state.done.filter(d=>d!==tab);if(x.checked)state.done.push(tab);if(state.done.length===tasks.length&&state.last!==today()){const y=new Date(Date.now()-864e5).toLocaleDateString('en-CA');state.streak=state.last===y?state.streak+1:1;state.last=today()}save();show('اليوم')}});
+  c.append(el('label',{className:'task'},x,el('span',{textContent:`${name} · ${m} دقائق`}),btn('ابدأ',e=>{e.preventDefault();show(tab)})))});
+ main.append(c);if(state.saved.length){const s=card(el('h2',{textContent:'جمل محفوظة للمراجعة'}));state.saved.forEach(t=>s.append(en(t),row(btn('🔊',()=>say(t)),btn('حذف',()=>{state.saved=state.saved.filter(x=>x!==t);save();show('اليوم')}))));main.append(s)}},
+Shadowing(){let i=0,rate=.85;const c=card();const draw=()=>{const [t,a]=shadow[i],res=el('div',{className:'en'}),box=el('textarea',{rows:2,placeholder:'What you said…'});
+ c.replaceChildren(el('h2',{textContent:`Shadowing ${i+1}/${shadow.length}`}),mut('اسمع، ثم ردد مع الصوت مباشرة 3 مرات بنفس النغمة. بعدها قلها وحدك.'),en(t,'big'),mut(a),
+ row(btn('🔊 بطيء',()=>say(t,.85),'go'),btn('🔊 عادي',()=>say(t,1))),recorder(),box,row(mic(box),btn('قارن',()=>{const w=s=>s.toLowerCase().replace(/[^a-z' ]/g,' ').split(/\s+/).filter(Boolean),h=w(box.value);res.replaceChildren();t.split(' ').forEach(x=>{const k=w(x)[0],j=h.indexOf(k);if(j>-1)h.splice(j,1);res.append(el(j>-1?'span':'mark',{textContent:x}),' ')})})),res,mut('الكلمات الحمراء لم يلتقطها المايك (المقارنة للكلمات وليست تقييماً للنطق).'),row(btn('التالي ←',()=>{i=(i+1)%shadow.length;draw()})))};draw();main.append(c,voicePicker())},
+جمل(){Object.entries(phrases).forEach(([g,list])=>{const c=card(el('h2',{textContent:g}));list.forEach(([t,a])=>c.append(en(t,'big'),mut(a),row(btn('🔊',()=>say(t,.9)),btn('⭐ احفظ',()=>{if(!state.saved.includes(t))state.saved.push(t);save();alertLine('انحفظت')}))));main.append(c)});
+ const out=el('div',{className:'en'}),q=el('textarea',{rows:2,placeholder:'Topic, e.g. asking for vacation'});main.append(card(el('h2',{textContent:'اطلب جملاً لأي موقف'}),q,row(btn('ولّد',()=>ask(`Give 6 natural workplace English sentences for level ${state.level} about: ${q.value||'IT work'}. After each, an Arabic translation on the next line. Plain text.`,out),'go')),out))},
+أخبار(){news.forEach(([h,d,t,q,u])=>{const out=el('div');main.append(card(el('h2',{className:'en',textContent:h}),mut(d+' · ملخص مبسّط'),en(t),en('💬 '+q),row(btn('🔊 استمع',()=>say(t,.9)),btn('الكلمات الصعبة',()=>ask('List 6 useful words from this text with simple English meaning and Arabic translation. Plain text.\n'+t,out)),el('a',{href:u,target:'_blank',rel:'noopener',textContent:'المصدر'})),out))});
+ const out=el('div',{className:'en'}),links=el('div',{className:'en'});main.append(card(el('h2',{textContent:'خبر IT جديد'}),row(btn('ابحث عن خبر حديث',async()=>{links.replaceChildren();const r=await ask(`Today is ${today()}. Search for one recent IT or workplace technology news item. Retell it in your own words in ${state.level} English (about 90 words), then 4 vocabulary words with Arabic meaning and 2 discussion questions. Plain text.`,out,{webSearch:true,cache:false});(r&&r.sources||[]).slice(0,4).forEach(s=>{if(/^https?:/.test(s.url))links.append(el('a',{href:s.url,target:'_blank',rel:'noopener',textContent:s.title||s.url}),el('br'))})},'go')),out,links))},
+Speaking(){let i=new Date().getDate()%prompts.length,timer;const c=card();const draw=()=>{clearInterval(timer);const p=prompts[i],box=el('textarea',{rows:6,placeholder:'Speak or type your answer…'}),out=el('div',{className:'en'}),clock=btn('⏱ دقيقة',()=>{let s=60;clearInterval(timer);timer=setInterval(()=>{clock.textContent=--s>0?s+' s':'انتهى الوقت';if(s<=0)clearInterval(timer)},1000)});
+ c.replaceChildren(el('h2',{textContent:'Speaking'}),en(p,'big'),box,recorder(),row(mic(box),clock,btn('صحّح لي',()=>{if(!box.value.trim())return alertLine('تكلّم أو اكتب أولاً');ask(`I'm an Arabic speaker at level ${state.level}. Task: ${p}\nMy answer (may be speech-to-text): ${box.value}\nGive: 1) a natural corrected version, 2) up to 3 main mistakes explained briefly in Arabic, 3) two better phrases. Plain text, no markdown.`,out)},'go'),btn('سؤال آخر',()=>{i=(i+1)%prompts.length;draw()})),out)};draw();main.append(c)},
+تقدمي(){const task='Describe your job and one problem you solved this week.';state.tests=state.tests||[];const box=el('textarea',{rows:7,placeholder:'Write or dictate 80-120 words, without help…'}),out=el('div');let busy=false;
+ const run=async()=>{const text=box.value.trim(),words=text.split(/\s+/).filter(Boolean).length;if(words<30)return alertLine('اكتب 30 كلمة على الأقل');if(!sample){out.textContent='التقييم غير متاح في هذا العرض.';return}if(busy)return;busy=true;out.textContent='…';
+  try{const r=await sample.json(`Score this English answer by an Arabic speaker. Task: ${task}\nAnswer: ${text}\nUse the same strict CEFR-based rubric every time, 1-10 each. Reply only with JSON {"grammar":n,"vocabulary":n,"clarity":n,"tip":"one short tip in Arabic"}`,{cache:false});const n=v=>Math.min(10,Math.max(1,Math.round(Number(v))||1));state.tests.push({date:today(),grammar:n(r.grammar),vocabulary:n(r.vocabulary),clarity:n(r.clarity),words,tip:String(r.tip||'')});state.tests=state.tests.slice(-52);save();show('تقدمي')}catch(e){out.textContent='تعذّر التقييم، حاول مرة ثانية.';busy=false}};
+ main.append(card(el('h2',{textContent:'اختبار أسبوعي'}),mut('نفس السؤال كل أسبوع، بدون مساعدة وبنفس الوقت (3 دقائق)، حتى تكون المقارنة عادلة.'),en(task,'big'),box,row(mic(box),btn('قيّمني',run,'go')),out));
+ const c=card(el('h2',{textContent:'نتائجك'}));if(!state.tests.length)c.append(mut('لا توجد نتائج بعد. اعمل أول اختبار اليوم ليكون خط البداية.'));
+ const sum=t=>t.grammar+t.vocabulary+t.clarity;state.tests.slice().reverse().forEach(t=>c.append(el('div',{textContent:`${t.date} · المجموع ${sum(t)}/30 · قواعد ${t.grammar} · مفردات ${t.vocabulary} · وضوح ${t.clarity} · ${t.words} كلمة`}),mut(t.tip)));
+ if(state.tests.length>1){const d=sum(state.tests[state.tests.length-1])-sum(state.tests[0]);c.append(el('strong',{textContent:'التغير من أول اختبار: '+(d>0?'+':'')+d}))}main.append(c)},
+نقاش(){let hist=[],sys='',busy=false;const log=el('div'),box=el('textarea',{rows:3,placeholder:'Type or speak in English…'}),pick=el('select',{},...Object.keys(scen).map(k=>el('option',{textContent:k})));
+ const start=()=>{hist=[];log.replaceChildren();sys=`Role-play for English practice. ${scen[pick.value]} Use level ${state.level} English, under 60 words per turn, end with a question. If the learner made a mistake, first add one short line "Better: ...". Plain text.`;send('Hello, start the conversation.',true)};
+ async function send(t,hidden){if(busy||!t.trim())return;busy=true;if(!hidden)log.append(card(mut('أنت'),en(t)));const out=en('…'),b=card(mut('Claude'),out);log.append(b);const msgs=[...hist,{role:'user',content:t}];const first=hist.length?msgs:[{role:'user',content:sys+'\n\n'+t}];const r=await ask(hist.length?msgs:first,out,{cache:false});if(r){hist=[...first,{role:'assistant',content:r.text}];b.append(row(btn('🔊',()=>say(r.text))));box.value=''}busy=false}
+ main.append(card(el('h2',{textContent:'نقاش'}),row(pick,btn('ابدأ',start,'go'))),log,card(box,row(mic(box),btn('أرسل',()=>{if(!sys)return alertLine('اضغط ابدأ أولاً');send(box.value)},'go'))))}
+};
+let cur='اليوم';
+function show(n){if(dict&&active)dict.stop();cur=n;main.replaceChildren();views[n]();[...$('#nav').children].forEach(b=>b.className=b.textContent===n?'on':'');scrollTo(0,0)}
+Object.keys(views).forEach(n=>$('#nav').append(btn(n,()=>show(n))));
+$('#level').value=state.level;$('#level').onchange=e=>{state.level=e.target.value;save()};
+show(cur);
+(async()=>{const c=window.claude;if(!c)return;
+ c.use('tts').then(x=>tts=x);c.use('sample').then(x=>sample=x);
+ c.use('dictation').then(x=>{dict=x;if(!x)return;x.onFinal(({text})=>{if(active){const b=active.box;b.value=(b.value+' '+text).trim()}});x.onState(({state:s})=>{if(s==='idle'&&active){active.textContent='🎤 تكلّم';active=null}});if(cur!=='نقاش')show(cur)});
+ try{const[db,user]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!user)return;const ref=db.doc('data/users/'+await user.id());const s=await ref.get();if(s.exists)Object.assign(state,JSON.parse(JSON.stringify(s.data())));if(s.exists||!s.metadata?.fromCache)doc=ref;$('#level').value=state.level;if(cur==='اليوم')show(cur)}catch(e){}})();
+</script><script>
+// GitHub Pages build: no Claude features, everything stays on this device
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){let r=null;const done=()=>{if(active){active.textContent='🎤 تكلّم';active=null}r=null};
+ dict={start(){r=new SR();r.lang='en-US';r.continuous=true;r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal&&active)active.box.value=(active.box.value+' '+e.results[i][0].transcript).trim()};r.onend=done;r.onerror=()=>alertLine('لم يعمل التعرّف على الكلام، استخدم مايك لوحة المفاتيح');try{r.start()}catch(e){done();return Promise.reject(e)}return Promise.resolve()},stop(){r&&r.stop()}}}
+const coach="Be my English speaking coach. I work in IT and my level is B1. Ask one question at a time about work, and correct my biggest mistake after each answer. After 10 minutes, give me a score out of 10 and three things to improve.";
+function copy(t){navigator.clipboard.writeText(t).then(()=>alertLine('تم النسخ'),()=>alertLine('انسخ النص يدوياً'))}
+views['نقاش']=()=>main.append(card(el('h2',{textContent:'نقاش صوتي'}),mut('انسخ النص، ثم افتح تطبيق Claude وابدأ الوضع الصوتي.'),en(coach),row(btn('نسخ',()=>copy(coach),'go'),el('a',{href:'https://claude.ai',target:'_blank',rel:'noopener',textContent:'افتح Claude'}))));
+for(const [name,title] of [['جمل','اطلب جملاً لأي موقف'],['أخبار','خبر IT جديد']]){const base=views[name];views[name]=()=>{base();[...main.children].filter(c=>c.querySelector('h2')?.textContent===title).forEach(c=>c.remove())}}
+const speaking=views.Speaking;views.Speaking=()=>{speaking();[...main.querySelectorAll('button')].filter(b=>b.textContent==='صحّح لي').forEach(b=>b.remove())};
+function idb(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('eaw',1);o.onupgradeneeded=()=>o.result.createObjectStore('rec',{keyPath:'id'});o.onerror=()=>no(o.error);o.onsuccess=()=>{const t=o.result.transaction('rec',mode),q=fn(t.objectStore('rec'));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)}})}
+function keep(x){const t=x.blob.type,ext=t.includes('mp4')?'m4a':t.includes('ogg')?'ogg':'webm',f=new File([x.blob],`english-${x.date}-${x.id}.${ext}`,{type:t.split(';')[0]});
+ const down=()=>{const u=URL.createObjectURL(f);el('a',{href:u,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(u),5000);alertLine('نزل الملف، ارفعه إلى Drive')};
+ if(navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(e=>{if(e.name!=='AbortError')down()});else down()}
+// Google Drive auto upload (drive.file: only files this app creates)
+let gtoken=null,gexp=0,gclient=null,syncing=false,redraw=()=>{};
+const cid=()=>{try{return localStorage.eawClient||''}catch(e){return''}};
+function loadGsi(){if(cid()&&!document.querySelector('#gsi'))document.head.append(el('script',{id:'gsi',src:'https://accounts.google.com/gsi/client',async:true}))}
+function connect(){if(!cid())return alertLine('الصق Client ID أولاً');if(!window.google?.accounts){loadGsi();return alertLine('جارٍ التحميل، اضغط مرة ثانية بعد ثوانٍ')}
+ gclient=google.accounts.oauth2.initTokenClient({client_id:cid(),scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(!r.access_token)return alertLine('لم يتم الربط');gtoken=r.access_token;gexp=Date.now()+(r.expires_in-60)*1000;alertLine('تم الربط مع Drive');sync()}});gclient.requestAccessToken()}
+async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{Authorization:'Bearer '+gtoken,...opt.headers}});if(!r.ok){if(r.status===401)gtoken=null;throw new Error(r.status)}return r.json()}
+async function folder(){const q=encodeURIComponent("name='English Progress' and mimeType='application/vnd.google-apps.folder' and trashed=false");const f=await api('https://www.googleapis.com/drive/v3/files?q='+q);if(f.files[0])return f.files[0].id;return(await api('https://www.googleapis.com/drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'English Progress',mimeType:'application/vnd.google-apps.folder'})})).id}
+async function sync(){if(syncing||!gtoken||Date.now()>gexp)return;syncing=true;try{const todo=(await idb('readonly',s=>s.getAll())).filter(x=>!x.drive);if(todo.length){const dir=await folder();for(const x of todo){const t=x.blob.type.split(';')[0],ext=t.includes('mp4')?'m4a':t.includes('ogg')?'ogg':'webm',form=new FormData();
+ form.append('metadata',new Blob([JSON.stringify({name:`english-${x.date}-${x.id}.${ext}`,parents:[dir]})],{type:'application/json'}));form.append('file',x.blob);
+ const up=await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',body:form});const now=await idb('readonly',s=>s.get(x.id));if(now)await idb('readwrite',s=>s.put({...now,drive:up.id}))}redraw()}}catch(e){alertLine('تعذّر الرفع إلى Drive، اضغط ربط وحاول ثانية')}syncing=false}
+function drivePanel(){loadGsi();const i=el('input',{value:cid(),placeholder:'Client ID',dir:'ltr'});i.style.cssText='width:100%;padding:10px;font:inherit';i.onchange=()=>{try{localStorage.eawClient=i.value.trim()}catch(e){}loadGsi()};
+ return card(el('h2',{textContent:'الرفع التلقائي إلى Drive'}),mut('الصق Client ID مرة واحدة. بعدها اضغط ربط في بداية الجلسة.'),i,row(btn('ربط Drive',connect,'go')))}
+views['تقدمي']=()=>{const q='Describe your job and one problem you solved this week.';let rec=null;
+ const list=card(el('h2',{textContent:'تسجيلاتي'})),note=mut('');
+ const draw=async()=>{let all=[];try{all=await idb('readonly',s=>s.getAll())}catch(e){list.append(mut('المتصفح لا يسمح بالحفظ (ربما وضع خاص).'));return}
+  list.replaceChildren(el('h2',{textContent:'تسجيلاتي'}));if(!all.length)list.append(mut('سجّل أول مرة اليوم ليكون خط البداية.'));
+  all.sort((a,b)=>b.id-a.id).forEach(x=>{const a=el('audio',{controls:true,src:URL.createObjectURL(x.blob)});a.style.width='100%';
+   const rate=el('select',{},...['قيّم طلاقتك','1','2','3','4','5'].map((t,i)=>el('option',{value:i,textContent:t})));rate.value=x.rate||0;rate.onchange=async()=>{const now=await idb('readonly',s=>s.get(x.id));idb('readwrite',s=>s.put({...now,rate:+rate.value}))};
+   list.append(el('div',{textContent:`${x.date} · ${x.sec} ثانية${x.drive?' · ✓ في Drive':''}`}),a,row(rate,btn('حفظ في Drive',()=>keep(x)),btn('حذف',async()=>{await idb('readwrite',s=>s.delete(x.id));draw()})))})};
+ const b=btn('⏺ ابدأ التسجيل',async()=>{if(rec){rec.stop();return}try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[],t0=Date.now(),r=new MediaRecorder(s);rec=r;r.ondataavailable=e=>parts.push(e.data);
+   const watch=setInterval(()=>{const n=Math.round((Date.now()-t0)/1000);note.textContent=n+' / 60 ثانية';if((n>=60||!b.isConnected)&&r.state==='recording')r.stop()},500);
+   r.onstop=async()=>{clearInterval(watch);s.getTracks().forEach(x=>x.stop());rec=null;b.textContent='⏺ ابدأ التسجيل';try{await idb('readwrite',o=>o.put({id:t0,date:today(),sec:Math.round((Date.now()-t0)/1000),blob:new Blob(parts,{type:r.mimeType})}));await draw();sync()}catch(e){note.textContent='تعذّر حفظ التسجيل'}};
+   r.start();b.textContent='⏹ إيقاف'}catch(e){note.textContent='اسمح للمايك من إعدادات المتصفح ثم حاول'}},'go');
+ main.append(card(el('h2',{textContent:'اختبار أسبوعي'}),mut('نفس السؤال كل أسبوع، دقيقة واحدة وبدون تحضير. ثم قارن مع أول تسجيل.'),en(q,'big'),row(b),note),drivePanel(),list,card(mut('التسجيلات محفوظة في هذا المتصفح، وتُرفع نسخة إلى Drive بعد الربط.')));redraw=draw;draw()};
+show(cur);
+</script>
+</body></html>
