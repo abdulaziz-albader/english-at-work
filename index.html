@@ -234,6 +234,35 @@ views['اكتب']=()=>{const box=el('textarea',{rows:5,placeholder:'Write your a
  const deep=()=>{if(!box.value.trim())return alertLine('اكتب أولاً');copy(`I'm an Arabic speaker learning English (level ${state.level}). Question: ${QS[qi]}\nMy answer: ${box.value}\nCorrect it, make it sound natural and professional, and explain my mistakes briefly in Arabic. Then list them one per line as: wrong => right`)};
  main.append(card(el('h2',{textContent:'اكتب وأصحح لك'}),q,row(btn('🔊',()=>say(QS[qi],.95)),btn('سؤال آخر',()=>{qi=(qi+1)%QS.length;draft='';show('اكتب')})),box,row(btn('✔ صحّح',check,'go'),btn('تصحيح أعمق مع Claude (نسخ)',deep)),mut('النص يُرسل إلى خدمة LanguageTool المجانية، فلا تكتب معلومات حساسة أو خاصة بالعمل.')),out)};
 (()=>{const nav=$('#nav'),b=el('button',{onclick(){show('اكتب')}},el('i',{textContent:'📝'}),'اكتب');b.dataset.v='اكتب';nav.insertBefore(b,nav.querySelector('[data-v="نقاش"]'));nav.style.gridTemplateColumns='repeat(7,1fr)'})();
+// AI coach (Gemini). The key is typed by the user and stays in this browser only.
+const gkey=()=>{try{return localStorage.eawGem||''}catch(e){return''}};
+const MODELS=['gemini-3.8-flash','gemini-4-hydrogen','gemini-3.5-flash-lite'];
+async function gemini(system,contents){let last;for(const m of MODELS){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':gkey()},body:JSON.stringify({system_instruction:{parts:[{text:system}]},contents,generationConfig:{responseMimeType:'application/json'}})});
+ if(r.ok){const d=await r.json();const t=(d.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');return{data:JSON.parse(t),raw:t}}
+ last=r.status;if(![404,429,500,503].includes(r.status))break}throw new Error(last)}
+const why=e=>({400:'المفتاح غير صحيح أو الطلب مرفوض',403:'المفتاح ما له صلاحية',429:'وصلت حد الاستخدام المجاني، حاول بعد شوي'})[e.message]||'تعذّر الاتصال بـ Gemini، حاول مرة ثانية';
+const rules=()=>`You are a warm, professional English coach for an Arabic speaker (Gulf) working in IT, level ${state.level}. Reply ONLY with JSON: {"reply": "your English reply, under 60 words, ending with one question", "corrections": [{"wrong":"learner's sentence","right":"natural correct sentence","why":"short explanation in Arabic"}]}. corrections covers only real mistakes in the learner's LAST message (empty array if none). Ignore missing capitals or punctuation from dictation.`;
+const TOPICS={'دردشة عامة':'Chat about daily life.','اجتماع عمل':'You lead a stand-up meeting.','دعم فني':'You are an employee with a computer problem; the learner is IT support.','مقابلة عمل':'You interview the learner for an IT job.'};
+function fixCards(list,into){(Array.isArray(list)?list:[]).forEach(c=>{if(!c||!c.wrong||!c.right)return;into.append(el('div',{className:'fix'},el('div',{className:'en',textContent:'✗ '+c.wrong}),el('div',{className:'en ok',textContent:'✓ '+c.right}),mut(String(c.why||''))));addMistake(String(c.wrong),String(c.right))})}
+function keyCard(back){const i=el('input',{type:'password',placeholder:'Gemini API key',dir:'ltr',autocomplete:'off'});i.style.cssText='width:100%;padding:10px;font:inherit';
+ return card(el('h2',{textContent:'تفعيل المدرب'}),mut('الصق مفتاح Gemini مرة واحدة. يبقى في هذا المتصفح فقط.'),i,row(btn('حفظ',()=>{const v=i.value.trim();if(!v)return;try{localStorage.eawGem=v}catch(e){return alertLine('المتصفح لا يسمح بالحفظ')}show(back)},'go'),el('a',{href:'https://aistudio.google.com/apikey',target:'_blank',rel:'noopener',textContent:'احصل على المفتاح'})))}
+let chat=[],chatLog=[],topic='دردشة عامة',waiting=false;
+const voiceView=views['نقاش'];
+views['نقاش']=()=>{if(!gkey()){main.append(keyCard('نقاش'));voiceView();return}
+ const log=el('div'),box=el('textarea',{rows:3,placeholder:'Type in English… (or use the keyboard mic)'}),pick=el('select',{},...Object.keys(TOPICS).map(k=>el('option',{textContent:k})));pick.value=topic;
+ const bubble=(x)=>{if(x.me)return el('div',{className:'bub me'},el('div',{className:'en',textContent:x.text}));const b=el('div',{className:'bub'});fixCards(x.fixes,b);b.append(el('div',{className:'en',textContent:x.text}),row(btn('🔊',()=>say(x.text,.95))));return b};
+ chatLog.forEach(x=>{const b=bubble({...x,fixes:[]});log.append(b)});
+ async function send(text,hidden){if(waiting||!text.trim())return false;waiting=true;const wait=mut('المدرب يكتب…');if(!hidden)log.append(bubble({me:true,text}));log.append(wait);const next=[...chat,{role:'user',parts:[{text}]}];let ok=false;
+  try{const {data,raw}=await gemini(rules()+' Scenario: '+TOPICS[topic],next);chat=[...next,{role:'model',parts:[{text:raw}]}].slice(-20);while(chat[0]?.role!=='user')chat.shift();const mine={text:String(data.reply||''),fixes:data.corrections};if(!hidden)chatLog.push({me:true,text});chatLog.push(mine);wait.replaceWith(bubble(mine));ok=true;roll();if(!state.done.includes('نقاش')){state.done.push('نقاش');save()}}catch(e){wait.textContent=why(e)}waiting=false;return ok}
+ const start=()=>{if(waiting)return;topic=pick.value;chat=[];chatLog=[];log.replaceChildren();send('Hello! Please start the conversation.',true)};
+ main.append(card(el('h2',{textContent:'المدرب الذكي'}),row(pick,btn('محادثة جديدة',start,'go')),mut('يصحح أخطاءك ويحفظها في «أخطائي». لا تكتب معلومات خاصة بالعمل.')),log,card(box,row(btn('أرسل',async()=>{const t=box.value;box.value='';if(!await send(t)&&!box.value)box.value=t},'go'),btn('حذف المفتاح',()=>{try{delete localStorage.eawGem}catch(e){}show('نقاش')}))))};
+const writeView=views['اكتب'];
+views['اكتب']=()=>{writeView();const box=main.querySelector('textarea'),q=main.querySelector('.en.big').textContent,out=el('div');
+ if(!gkey()){main.append(keyCard('اكتب'));return}
+ const b=btn('✨ صحّح بالذكاء الاصطناعي',async()=>{const t=box.value.trim();if(!t)return alertLine('اكتب أولاً');b.disabled=true;out.replaceChildren(card(mut('جارٍ التصحيح…')));
+  try{const {data}=await gemini(`Correct an Arabic speaker's written English (level ${state.level}). Reply ONLY with JSON: {"better":"the whole answer rewritten naturally and professionally","corrections":[{"wrong":"original sentence","right":"corrected sentence","why":"short explanation in Arabic"}]}`,[{role:'user',parts:[{text:`Question: ${q}\nAnswer: ${t}`}]}]);const better=String(data.better||'');const c=card(el('h2',{textContent:'تصحيح المدرب'}),en(better,'big'),row(btn('🔊',()=>say(better,.95)),btn('نسخ',()=>copy(better))));fixCards(data.corrections,c);out.replaceChildren(c)}catch(e){out.replaceChildren(card(mut(why(e))))}b.disabled=false},'go');
+ box.closest('.card').append(row(b),out)};
+document.head.append(el('style',{textContent:`.bub{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin:0 0 10px 24px}.bub.me{background:var(--acc);color:var(--on);margin:0 24px 10px 0}.fix{border-bottom:1px solid var(--line);padding:6px 0;margin-bottom:6px}.ok{color:var(--acc);font-weight:600}`}));
 show(cur);
 </script>
 </body></html>
