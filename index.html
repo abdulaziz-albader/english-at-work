@@ -214,6 +214,26 @@ views['جمل']=()=>{const S=state.sent=state.sent||{done:[]};let first=DAYS.fin
  const opt=main.querySelector('select option[value=""]');if(opt)opt.textContent='الصوت التلقائي'};
 document.head.append(el('style',{textContent:`.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}.days button{white-space:nowrap;flex:none}.yg{border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-decoration:none}.card.playing{border-color:var(--acc);border-width:3px}`}));
 (()=>{const nav=$('#nav'),s=$('#more').querySelector('[data-v="جمل"]');nav.insertBefore(s,nav.querySelectorAll('[data-v]')[1]);nav.style.gridTemplateColumns='repeat(6,1fr)';const baseShow=show;show=function(n){stopSeq();baseShow(n)}})();
+// writing with automatic correction (LanguageTool public API)
+const QS=["How was your day so far?","What did you work on yesterday?","Describe a problem you fixed recently.","What are your plans for the weekend?","Write a short message asking your manager for a day off.","A user says the printer is not working. What do you reply?","What do you like about your job?","Tell me about your city.","Write an email to follow up on a ticket.","What would you like to learn next year?","Describe your morning routine.","Explain what a VPN is to a new employee."];
+let qi=new Date().getDate()%QS.length,draft='',busyW=false,lastAsk=0;
+const AR={TYPOS:'إملاء',GRAMMAR:'قواعد',PUNCTUATION:'علامات ترقيم',CASING:'حروف كبيرة وصغيرة',STYLE:'أسلوب',CONFUSED_WORDS:'كلمات متشابهة',TYPOGRAPHY:'تنسيق',REDUNDANCY:'تكرار'};
+function fix(text,ms,from,to){let s=text.slice(from,to);ms.filter(m=>m.offset>=from&&m.offset<to&&m.replacements.length).sort((a,b)=>b.offset-a.offset).forEach(m=>s=s.slice(0,m.offset-from)+m.replacements[0].value+s.slice(m.offset-from+m.length));return s}
+views['اكتب']=()=>{const box=el('textarea',{rows:5,placeholder:'Write your answer in English…',value:draft,spellcheck:false}),out=el('div');box.oninput=()=>draft=box.value;
+ const q=en(QS[qi],'big');
+ const check=async()=>{const text=box.value.trim();if(!text)return alertLine('اكتب جملة أولاً');if(text.length>1500)return alertLine('النص طويل، خليه أقل من 1500 حرف');if(busyW||Date.now()-lastAsk<4000)return alertLine('انتظر ثوانٍ');busyW=true;lastAsk=Date.now();out.replaceChildren(card(mut('جارٍ التصحيح…')));
+  try{const r=await fetch('https://api.languagetool.org/v2/check',{method:'POST',body:new URLSearchParams({text,language:'en-US'})});if(!r.ok)throw new Error(r.status);const ms=(await r.json()).matches;
+   const marked=el('div',{className:'en big'});let pos=0;ms.forEach(m=>{if(m.offset<pos)return;marked.append(text.slice(pos,m.offset),el('mark',{textContent:text.slice(m.offset,m.offset+m.length)}));pos=m.offset+m.length});marked.append(text.slice(pos));
+   const good=fix(text,ms,0,text.length);
+   const res=[card(el('h2',{textContent:ms.length?`ملاحظات: ${ms.length}`:'ما لقيت أخطاء واضحة 👏'}),marked,ms.length?mut('النسخة المصححة (اقتراح آلي):'):null,ms.length?en(good,'big'):null,row(btn('🔊 اسمعها',()=>say(good,.95)),btn('نسخ',()=>copy(good))))];
+   ms.forEach(m=>res.push(card(el('strong',{textContent:AR[m.rule.category.id]||'ملاحظة'}),en(text.slice(m.offset,m.offset+m.length)+(m.replacements.length?'  →  '+m.replacements.slice(0,3).map(x=>x.value).join(' / '):'')),en(m.message,'mut'))));
+   // keep each wrong sentence for review
+   for(const s of text.matchAll(/[^.!?\n]+[.!?]*/g)){const a=s.index,b=a+s[0].length;if(ms.some(m=>m.offset>=a&&m.offset<b&&m.replacements.length)){const wrong=s[0].trim(),right=fix(text,ms,a,b).trim();if(wrong!==right)addMistake(wrong,right)}}
+   roll();if(!state.done.includes('كتابة')){state.done.push('كتابة');save()}
+   out.replaceChildren(...res)}catch(e){out.replaceChildren(card(mut('تعذّر التصحيح الآن. تأكد من الإنترنت أو استخدم «تصحيح أعمق».')))}busyW=false};
+ const deep=()=>{if(!box.value.trim())return alertLine('اكتب أولاً');copy(`I'm an Arabic speaker learning English (level ${state.level}). Question: ${QS[qi]}\nMy answer: ${box.value}\nCorrect it, make it sound natural and professional, and explain my mistakes briefly in Arabic. Then list them one per line as: wrong => right`)};
+ main.append(card(el('h2',{textContent:'اكتب وأصحح لك'}),q,row(btn('🔊',()=>say(QS[qi],.95)),btn('سؤال آخر',()=>{qi=(qi+1)%QS.length;draft='';show('اكتب')})),box,row(btn('✔ صحّح',check,'go'),btn('تصحيح أعمق مع Claude (نسخ)',deep)),mut('النص يُرسل إلى خدمة LanguageTool المجانية، فلا تكتب معلومات حساسة أو خاصة بالعمل.')),out)};
+(()=>{const nav=$('#nav'),b=el('button',{onclick(){show('اكتب')}},el('i',{textContent:'📝'}),'اكتب');b.dataset.v='اكتب';nav.insertBefore(b,nav.querySelector('[data-v="نقاش"]'));nav.style.gridTemplateColumns='repeat(7,1fr)'})();
 show(cur);
 </script>
 </body></html>
